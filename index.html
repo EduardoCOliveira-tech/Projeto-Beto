@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SGP Reforsolo - Editor Final v7</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap');
+        
+        body { font-family: 'Roboto', sans-serif; background-color: #334155; overflow: hidden; }
+        
+        .text-reforsolo { color: #006837; }
+        .bg-reforsolo { background-color: #006837; }
+        .bg-resilieng { background-color: #F5821F; }
+
+        /* --- FOLHA A4 --- */
+        .a4-wrapper {
+            transform-origin: top center;
+            transition: transform 0.2s;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .a4-page {
+            width: 210mm;
+            height: 297mm;
+            background: white;
+            position: relative;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            
+            /* Imagem de Fundo (Cabeçalho/Rodapé) - Deve estar na pasta img/ */
+            background-image: url('img/fundo_timbrado.png'); 
+            background-size: 100% 100%;
+            background-repeat: no-repeat;
+        }
+
+        .page-content {
+            padding: 3.5cm 2.0cm 2.5cm 2.0cm; /* Margens para não bater no cabeçalho */
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- EDIÇÃO VISUAL --- */
+        .dynamic-highlight {
+            background-color: #fef9c3;
+            padding: 0 2px;
+            border-radius: 2px;
+            cursor: text;
+        }
+        .dynamic-highlight:hover { background-color: #fde047; }
+        
+        /* Texto Base Editável */
+        .static-editable:hover {
+            background-color: #f3f4f6;
+            cursor: pointer;
+            outline: 1px dashed #cbd5e1;
+        }
+
+        /* --- GRADE DE FOTOS (Correção do Encavalamento) --- */
+        .grid-fotos {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr); /* 3 colunas */
+            gap: 10px;
+            margin-top: 15px;
+            width: 100%;
+        }
+        .foto-item {
+            aspect-ratio: 4/3;
+            background-color: #f3f4f6;
+            border: 1px solid #e5e7eb;
+            overflow: hidden;
+            position: relative;
+        }
+        .foto-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        /* --- TABELA CRONOGRAMA --- */
+        .cron-table { width: 100%; border-collapse: collapse; font-size: 8px; }
+        .cron-table th, .cron-table td {
+            border: 1px solid #000;
+            padding: 2px;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .cron-header { background-color: #d1d5db; font-weight: bold; }
+        .cron-green { background-color: #86efac; }
+        .cron-yellow { background-color: #fde047; font-weight: bold; }
+        .cron-gray { background-color: #9ca3af; color: white; font-weight: bold; }
+
+        /* --- IMPRESSÃO CORRIGIDA (Força todas as páginas) --- */
+        @media print {
+            @page { size: A4; margin: 0; }
+            body { 
+                background: white; 
+                height: auto; 
+                width: 100%;
+                overflow: visible !important; 
+            }
+            
+            aside, .zoom-controls, ::-webkit-scrollbar { display: none !important; }
+            
+            main {
+                width: 100%;
+                height: auto;
+                margin: 0;
+                padding: 0;
+                overflow: visible !important;
+                display: block;
+            }
+
+            .a4-wrapper {
+                transform: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                height: auto;
+                display: block;
+                page-break-after: always;
+                break-inside: avoid;
+            }
+
+            .a4-page { 
+                box-shadow: none; 
+                margin: 0; 
+                page-break-inside: avoid;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            
+            .dynamic-highlight, .static-editable:hover { 
+                background-color: transparent !important; 
+                outline: none !important; 
+            }
+        }
+    </style>
+</head>
+<body class="h-screen flex">
+
+    <aside class="w-[400px] bg-white border-r border-slate-700 flex flex-col h-full z-20 shadow-2xl shrink-0">
+        <div class="bg-slate-900 text-white p-4 flex justify-between items-center">
+            <h2 class="font-bold text-lg flex items-center gap-2"><i class="ph ph-file-pdf"></i> Editor v7.0</h2>
+            <button onclick="window.print()" class="bg-green-600 px-4 py-2 rounded text-xs font-bold shadow hover:bg-green-500 uppercase flex items-center gap-2">
+                <i class="ph ph-printer text-lg"></i> Imprimir
+            </button>
+        </div>
+
+        <div class="flex-grow overflow-y-auto p-5 space-y-8 pb-20">
+            
+            <div class="space-y-3 border-b pb-6">
+                <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">1. Dados Principais</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" id="inNumProposta" class="border p-2 rounded text-sm w-full font-mono" value="P7454_26" oninput="updatePreview()">
+                    <input type="text" id="inLocal" class="border p-2 rounded text-sm w-full" value="Brasília" oninput="updatePreview()">
+                </div>
+                <input type="date" id="inData" class="border p-2 rounded text-sm w-full" oninput="updateData()">
+                <input type="text" id="inCliente" placeholder="Nome do Cliente" class="border p-2 rounded text-sm w-full" oninput="updatePreview()">
+                <input type="text" id="inTelefone" placeholder="Telefone" class="border p-2 rounded text-sm w-full" oninput="updatePreview()">
+                <textarea id="inEndereco" rows="2" placeholder="Endereço da Obra" class="border p-2 rounded text-sm w-full" oninput="updatePreview()"></textarea>
+                <input type="text" id="inNomeProjeto" placeholder="TÍTULO DO PROJETO" class="border-l-4 border-green-600 p-2 rounded text-sm w-full font-bold bg-slate-50" oninput="updatePreview()">
+                <textarea id="inIntroServico" rows="2" placeholder="Resumo do serviço (Intro)" class="border p-2 rounded text-sm w-full" oninput="updatePreview()">projeto de drenagem provisório e definitiva</textarea>
+            </div>
+
+            <div class="space-y-3 border-b pb-6">
+                <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">2. Orçamento</label>
+                <input type="text" id="searchService" placeholder="Buscar serviço..." class="pl-2 border p-2 rounded text-sm w-full" oninput="filtrarServicos()">
+                <div id="serviceGrid" class="grid grid-cols-1 gap-1 max-h-40 overflow-y-auto pr-1 text-xs border rounded p-1 bg-slate-50"></div>
+                <div class="flex gap-1 mt-2 bg-slate-100 p-2 rounded border border-dashed border-slate-300">
+                    <input type="text" id="customDesc" placeholder="Item Personalizado..." class="border p-1 w-full text-xs bg-white">
+                    <input type="number" id="customValor" placeholder="R$" class="border p-1 w-16 text-xs bg-white">
+                    <button onclick="addCustomItem()" class="bg-slate-700 text-white px-2 rounded text-xs hover:bg-slate-600">+</button>
+                </div>
+            </div>
+
+            <div class="space-y-3 border-b pb-6 bg-green-50 p-3 rounded border border-green-200">
+                <label class="text-xs font-bold text-green-800 uppercase tracking-wider flex items-center gap-2">
+                    <i class="ph ph-wrench"></i> 3. Materiais e Técnica
+                </label>
+                
+                <textarea id="inTecnica" rows="4" class="border p-2 rounded text-xs w-full font-mono" oninput="updatePreview()">Primeiramente será feita a avaliação do mapa Pedológico da área e do mapa geológico, com o objetivo de melhorar e identificar os tipos de solos e rochas da área de estudo. Para a técnica em questão serão utilizados furos a trado com diâmetro de 150 mm.</textarea>
+                
+                <label class="block text-[10px] font-bold text-green-800 mt-2">Adicionar Fotos (Acumulativo):</label>
+                <input type="file" multiple accept="image/*" onchange="addFotos(this)" class="block w-full text-xs text-slate-500 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-green-200 file:text-green-800 hover:file:bg-green-300 cursor-pointer"/>
+                <button onclick="limparFotos()" class="text-[10px] text-red-500 underline mt-1">Limpar todas as fotos</button>
+            </div>
+
+            <div class="space-y-3 border-b pb-6">
+                <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">4. Cronograma (Dias)</label>
+                <div class="grid grid-cols-4 gap-2">
+                    <input type="text" id="cronDia1" value="1" class="border p-1 text-center text-xs rounded" oninput="renderCronogramaComplexo()">
+                    <input type="text" id="cronDia2" value="2" class="border p-1 text-center text-xs rounded" oninput="renderCronogramaComplexo()">
+                    <input type="text" id="cronDia3" value="3" class="border p-1 text-center text-xs rounded" oninput="renderCronogramaComplexo()">
+                    <input type="text" id="cronDia4" value="4" class="border p-1 text-center text-xs rounded" oninput="renderCronogramaComplexo()">
+                    <input type="text" id="cronDia5" value="5" class="border p-1 text-center text-xs rounded" oninput="renderCronogramaComplexo()">
+                    <input type="text" id="cronDia6" value="6" class="border p-1 text-center text-xs rounded" oninput="renderCronogramaComplexo()">
+                    <input type="text" id="cronDia7" value="7 a 40" class="border p-1 text-center text-xs col-span-2 rounded bg-yellow-50" oninput="renderCronogramaComplexo()">
+                </div>
+            </div>
+
+        </div>
+    </aside>
+
+    <main class="flex-grow overflow-y-auto bg-slate-600 relative flex flex-col items-center">
+        
+        <div class="zoom-controls sticky top-4 z-50 bg-slate-800 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-4 text-xs">
+            <span>Zoom:</span>
+            <input type="range" id="zoomRange" min="0.4" max="1.2" step="0.1" value="0.8" oninput="aplicarZoom(this.value)" class="cursor-pointer">
+            <span id="zoomLabel">80%</span>
+        </div>
+
+        <div class="py-10 pb-32 w-full flex flex-col items-center gap-10" id="printContainer">
+            
+            <div class="a4-wrapper">
+                <div class="a4-page">
+                    <div class="page-content">
+                        
+                        <div class="flex justify-between font-bold mb-6 text-[11pt] mt-4">
+                            <span>Proposta nº. <span id="outProposta" class="dynamic-highlight">...</span></span>
+                            <div class="text-right">
+                                <span id="outLocal" class="dynamic-highlight">Brasília</span>, 
+                                <span id="outData">...</span>
+                            </div>
+                        </div>
+
+                        <div class="mb-6 leading-snug">
+                            <p>Ao Sr(a). <span id="outCliente" class="dynamic-highlight font-bold uppercase">...</span></p>
+                            <p>Telefone: <span id="outTelefone" class="dynamic-highlight">...</span></p>
+                            <p>Obra: <span id="outEndereco" class="dynamic-highlight uppercase">...</span></p>
+                        </div>
+
+                        <div class="text-center mb-6 px-10">
+                            <h1 class="font-bold underline uppercase text-lg">PROPOSTA DE PREÇOS PARA DESENVOLVIMENTO DE PROJETO DE <span id="outNomeProjeto" class="dynamic-highlight">...</span></h1>
+                        </div>
+
+                        <div class="mb-4 text-justify text-sm">
+                            <p>Prezado senhor,</p>
+                            <p class="mt-2">Atendendo vossa solicitação estamos enviando nossa estimativa de preço para <span id="outIntroServico" class="dynamic-highlight font-medium">...</span>, conforme nossas condições a seguir:</p>
+                        </div>
+
+                        <div class="mb-4">
+                            <h3 class="font-bold text-sm mb-1">1. REFORSOLO ENGENHARIA LTDA.</h3>
+                            <div contenteditable="true" class="text-xs text-justify mb-2 static-editable p-1">
+                                A Reforsolo teve suas atividades iniciadas em abril de 2006. Seu representante legal o Engenheiro Haroldo Paranhos, tem atuado em área da Engenharia Civil, especialmente em Geotecnia e Meio Ambiente (Projetos Básicos, Projetos Executivos, Sondagens, Avaliação de Solos, Rochas, Recuperação de Áreas Degradadas, etc.), desenvolvendo os seguintes serviços:
+                            </div>
+                            <ul contenteditable="true" class="text-[10px] list-none pl-2 text-slate-700 space-y-0.5 static-editable p-1">
+                                <li>1.1. Estudos Geotécnicos em geral - ensaios de campo e laboratório - em rodovias, barragens, ferrovias, etc.;</li>
+                                <li>1.2. Sondagens em geral (DPL, SPT, trado, poços de inspeção, etc.);</li>
+                                <li>1.3. Projeto e execução de sistemas de drenagens;</li>
+                                <li>1.4. Projeto e execução de estruturas de contenção (tirantes, solo grampeado, terra armada, etc.);</li>
+                                <li>1.5. Projeto e execução de sistemas de fundações (estacas escavadas, hélice contínua, tubulões, sapatas, etc.);</li>
+                                <li>1.6. Projeto, execução e reforma de edificações;</li>
+                                <li>1.7. Projeto e execução de recuperação de áreas degradadas;</li>
+                                <li>1.8. Consultorias na área da Engenharia Civil.</li>
+                            </ul>
+                        </div>
+
+                        <div class="mb-4">
+                            <h3 class="font-bold text-sm mb-1">2. ESCOPO DOS SERVIÇOS</h3>
+                            <div contenteditable="true" class="text-xs text-justify mb-2 static-editable p-1">
+                                Os serviços compreendem o desenvolvimento de projeto de drenagem e fornecimento de ART.
+                            </div>
+                            <p class="text-xs font-bold">Estão incluídos nos serviços de consultoria:</p>
+                            <ul contenteditable="true" class="list-none pl-2 text-xs static-editable p-1">
+                                <li>I. Fornecimento de ART / CREA DF;</li>
+                                <li>II. Plantas nas escalas adequadas; (em formato digital)</li>
+                                <li>III. Cotas de referências;</li>
+                                <li>IV. Quantitativo de materiais;</li>
+                                <li>V. Laudos técnicos (em formato digital);</li>
+                            </ul>
+                        </div>
+
+                        <div class="mb-2">
+                            <h3 class="font-bold text-sm mb-1">3. MATERIAIS E TÉCNICA</h3>
+                            <div id="outTecnica" class="text-xs text-justify mb-2 dynamic-highlight whitespace-pre-line">...</div>
+                            
+                            <div id="gridFotos" class="grid-fotos">
+                                </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <div class="a4-wrapper">
+                <div class="a4-page">
+                    <div class="page-content">
+                        
+                        <div class="mt-4">
+                            <h3 class="font-bold text-sm mb-2">4. VALORES</h3>
+                            <p class="text-justify mb-4 text-xs">
+                                O valor proposto para a elaboração do projeto da obra em questão é de 
+                                <strong class="text-reforsolo text-sm" id="outValorTotal">R$ 0,00</strong> 
+                                (<span id="outValorExtenso" class="italic">zero reais</span>) 
+                                conforme planilha 01, abaixo:
+                            </p>
+
+                            <div class="border border-black mb-1">
+                                <table class="w-full text-[9px]">
+                                    <thead class="bg-gray-200 font-bold border-b border-black">
+                                        <tr>
+                                            <th class="p-1 border-r border-black w-8 text-center">ITEM</th>
+                                            <th class="p-1 border-r border-black text-left">DISCRIMINAÇÃO</th>
+                                            <th class="p-1 border-r border-black w-8 text-center">UNID</th>
+                                            <th class="p-1 border-r border-black w-8 text-center">QTD</th>
+                                            <th class="p-1 border-r border-black w-16 text-right">UNIT</th>
+                                            <th class="p-1 w-16 text-right">TOTAL</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tabelaOrcamento"></tbody>
+                                    <tfoot class="font-bold bg-yellow-100">
+                                        <tr>
+                                            <td colspan="5" class="p-1 text-right border-t border-black border-r border-black">VALOR TOTAL DOS ITENS</td>
+                                            <td class="p-1 text-right border-t border-black" id="outTotalFooter">R$ 0,00</td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                            <p class="text-[8px] text-center font-bold mb-6">Planilha 01 - Planilha orçamentária.</p>
+
+                            <div class="mb-1 overflow-hidden border border-black">
+                                <table class="w-full cron-table border-collapse">
+                                    <thead>
+                                        <tr class="cron-header">
+                                            <th rowspan="2" class="w-8">Item</th>
+                                            <th rowspan="2">Descrição</th>
+                                            <th colspan="7">Dias (Cronograma Físico)</th>
+                                            <th rowspan="2" class="w-16 cron-gray">TOTAL (R$)</th>
+                                        </tr>
+                                        <tr class="cron-header">
+                                            <th id="thDia1">1</th>
+                                            <th id="thDia2">2</th>
+                                            <th id="thDia3">3</th>
+                                            <th id="thDia4">4</th>
+                                            <th id="thDia5">5</th>
+                                            <th id="thDia6">6</th>
+                                            <th id="thDia7" class="cron-yellow">7 a 40</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tabelaCronogramaComplexo"></tbody>
+                                    <tfoot class="font-bold text-[8px] bg-gray-50">
+                                        <tr>
+                                            <td colspan="2" class="text-right pr-2">Percentual no Período</td>
+                                            <td contenteditable="true" class="bg-white">0%</td>
+                                            <td contenteditable="true" class="bg-white">0%</td>
+                                            <td contenteditable="true" class="bg-white">0%</td>
+                                            <td contenteditable="true" class="bg-white">0%</td>
+                                            <td contenteditable="true" class="bg-white">0%</td>
+                                            <td contenteditable="true" class="bg-white">0%</td>
+                                            <td contenteditable="true" class="bg-white">0%</td>
+                                            <td class="bg-gray-300">100%</td>
+                                        </tr>
+                                        <tr>
+                                            <td colspan="2" class="text-right pr-2">Valor Acumulado</td>
+                                            <td contenteditable="true" class="bg-white"></td>
+                                            <td contenteditable="true" class="bg-white"></td>
+                                            <td contenteditable="true" class="bg-white"></td>
+                                            <td contenteditable="true" class="bg-white"></td>
+                                            <td contenteditable="true" class="bg-white"></td>
+                                            <td contenteditable="true" class="bg-white"></td>
+                                            <td contenteditable="true" class="bg-white"></td>
+                                            <td id="cronTotalFinal" class="cron-yellow">R$ 0,00</td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                            <p class="text-[8px] text-center font-bold mb-6">Planilha 02 – Cronograma físico e financeiro.</p>
+
+                            <div class="bg-gray-50 border border-gray-300 p-3 mb-6">
+                                <h3 class="font-bold text-xs uppercase mb-2 text-reforsolo">Condições Gerais</h3>
+                                <div class="text-[10px] space-y-1">
+                                    <p>✓ <strong>PAGAMENTO:</strong> <span contenteditable="true" class="dynamic-highlight">50% no aceite + 50% na entrega.</span></p>
+                                    <p>✓ <strong>PRAZO DE ENTREGA:</strong> <span contenteditable="true" class="dynamic-highlight">40</span> Dias após a entrega de todos os arquivos necessários.</p>
+                                    <p>✓ <strong>VALIDADE DA PROPOSTA:</strong> <span contenteditable="true" class="dynamic-highlight">10</span> Dias.</p>
+                                </div>
+                                <p class="mt-2 text-[9px] text-justify font-light">Esta proposta foi emitida em duas vias de igual teor e mesmos efeitos para submeter a V.Sa. para análise. Caso seja aprovada V.Sa. deverá apor seu DE ACORDO, enviando os dados para faturamento e devolver-nos uma via assinada para que tenha todos os efeitos legais para celebração do contrato definitivo.</p>
+                            </div>
+
+                            <div class="flex justify-between items-end px-10 mt-12">
+                                <div class="text-center">
+                                    <div class="border-b border-black w-40 mb-1"></div>
+                                    <p class="font-bold text-[10px]">Haroldo Paranhos</p>
+                                    <p class="text-[9px]">Engenheiro Civil, CREA 9649/D-DF</p>
+                                </div>
+                                <div class="text-center">
+                                    <div class="border-b border-black w-40 mb-1"></div>
+                                    <p class="font-bold text-[10px]">DE ACORDO</p>
+                                    <p class="text-[9px]">Cliente</p>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="a4-wrapper">
+                <div class="a4-page">
+                    <div class="page-content">
+                        <h3 class="font-bold text-sm mb-4 border-b border-black pb-1 mt-4">Relação dos principais serviços realizados</h3>
+                        
+                        <div class="border border-gray-300 h-full p-4 flex items-start justify-center bg-gray-50" contenteditable="true">
+                            <table class="w-full text-xs text-left">
+                                <thead>
+                                    <tr class="border-b border-gray-400">
+                                        <th class="p-2">TIPO DE SERVIÇO</th>
+                                        <th class="p-2">EMPRESA</th>
+                                        <th class="p-2">OBRA/LOCAL</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td class="p-2 text-gray-400 italic" colspan="3">Cole sua tabela do Excel aqui...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="a4-wrapper">
+                <div class="a4-page">
+                    <div class="page-content flex flex-col items-center justify-center">
+                        <h3 class="font-bold text-xl mb-6 text-center text-reforsolo uppercase tracking-widest border-b-2 border-orange-400 pb-2">NOSSOS CLIENTES</h3>
+                        
+                        <div class="flex-grow w-full flex items-center justify-center p-4 border border-dashed border-gray-200 bg-gray-50">
+                            <img src="img/lista_clientes.png" alt="Logos Clientes" class="w-full h-full object-contain">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // --- INICIALIZAÇÃO ---
+        const servicosDB = [
+            { id: 1, nome: "Mobilização/desmobilização", unidade: "vb", preco: 2400.00 },
+            { id: 2, nome: "Ensaio de infiltração (Coef K)", unidade: "un", preco: 950.00 },
+            { id: 3, nome: "Projeto de Drenagem Provisório", unidade: "un", preco: 10250.00 },
+            { id: 4, nome: "Projeto de Drenagem Definitiva", unidade: "un", preco: 14200.00 },
+            { id: 5, nome: "Fornecimento ART", unidade: "un", preco: 290.00 }
+        ];
+
+        let itensSelecionados = [];
+        let fotosVistoria = []; // Array para armazenar múltiplas fotos
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('inData').valueAsDate = new Date();
+            renderMenu(servicosDB);
+            aplicarZoom(0.8);
+            updatePreview();
+        });
+
+        // --- PREVIEW ---
+        function updatePreview() {
+            const map = {
+                'inNumProposta': 'outProposta',
+                'inLocal': 'outLocal',
+                'inCliente': 'outCliente',
+                'inTelefone': 'outTelefone',
+                'inEndereco': 'outEndereco',
+                'inNomeProjeto': 'outNomeProjeto',
+                'inIntroServico': 'outIntroServico',
+                'inTecnica': 'outTecnica'
+            };
+            for (const [inId, outId] of Object.entries(map)) {
+                const val = document.getElementById(inId).value;
+                document.getElementById(outId).innerText = val;
+            }
+            updateData();
+        }
+
+        function updateData() {
+            const val = document.getElementById('inData').value;
+            if (val) {
+                const [ano, mes, dia] = val.split('-');
+                document.getElementById('outData').innerText = `${dia}/${mes}/${ano}`;
+            }
+        }
+
+        // --- FOTOS (LÓGICA ACUMULATIVA E MÚLTIPLA) ---
+        function addFotos(input) {
+            if(input.files) {
+                Array.from(input.files).forEach(file => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        fotosVistoria.push(e.target.result);
+                        renderFotos();
+                    }
+                    reader.readAsDataURL(file);
+                });
+            }
+            // Reset input para permitir selecionar a mesma foto novamente se quiser
+            input.value = '';
+        }
+
+        function renderFotos() {
+            const grid = document.getElementById('gridFotos');
+            grid.innerHTML = '';
+            fotosVistoria.forEach(src => {
+                grid.innerHTML += `<div class="foto-item"><img src="${src}"></div>`;
+            });
+        }
+
+        function limparFotos() {
+            fotosVistoria = [];
+            renderFotos();
+        }
+
+        // --- ORÇAMENTO ---
+        function renderMenu(lista) {
+            const grid = document.getElementById('serviceGrid');
+            grid.innerHTML = '';
+            lista.forEach(item => {
+                const div = document.createElement('div');
+                div.className = "p-1 border-b hover:bg-green-50 cursor-pointer flex justify-between group";
+                div.onclick = () => addItem(item);
+                div.innerHTML = `<span>${item.nome}</span> <span class="text-green-600 font-bold">+</span>`;
+                grid.appendChild(div);
+            });
+        }
+
+        function filtrarServicos() {
+            const t = document.getElementById('searchService').value.toLowerCase();
+            renderMenu(servicosDB.filter(s => s.nome.toLowerCase().includes(t)));
+        }
+
+        function addItem(item) {
+            const existe = itensSelecionados.find(i => i.nome === item.nome);
+            if(existe) existe.qtd++;
+            else itensSelecionados.push({...item, qtd: 1});
+            renderTabelas();
+        }
+
+        function addCustomItem() {
+            const desc = document.getElementById('customDesc').value;
+            const val = parseFloat(document.getElementById('customValor').value);
+            if(desc && val) {
+                addItem({nome: desc, unidade: 'vb', preco: val});
+                document.getElementById('customDesc').value = '';
+                document.getElementById('customValor').value = '';
+            }
+        }
+
+        function removeItem(idx) {
+            itensSelecionados.splice(idx, 1);
+            renderTabelas();
+        }
+
+        function updateItem(idx, campo, val) {
+            if(campo==='qtd'||campo==='preco') val = parseFloat(val);
+            itensSelecionados[idx][campo] = val;
+            renderTabelas();
+        }
+
+        function renderTabelas() {
+            const tbody = document.getElementById('tabelaOrcamento');
+            let total = 0;
+            tbody.innerHTML = '';
+
+            itensSelecionados.forEach((item, idx) => {
+                const sub = item.qtd * item.preco;
+                total += sub;
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="p-1 border-r border-black border-b text-center">1.${idx+1}</td>
+                        <td class="p-1 border-r border-black border-b"><input class="w-full bg-transparent outline-none" value="${item.nome}" oninput="updateItem(${idx}, 'nome', this.value)"></td>
+                        <td class="p-1 border-r border-black border-b text-center uppercase">${item.unidade}</td>
+                        <td class="p-1 border-r border-black border-b text-center"><input class="w-full text-center bg-transparent outline-none" type="number" value="${item.qtd}" oninput="updateItem(${idx}, 'qtd', this.value)"></td>
+                        <td class="p-1 border-r border-black border-b text-right"><input class="w-full text-right bg-transparent outline-none" type="number" value="${item.preco}" oninput="updateItem(${idx}, 'preco', this.value)"></td>
+                        <td class="p-1 border-b text-right">${sub.toLocaleString('pt-BR', {style:'currency', currency:'BRL'})}</td>
+                        <td class="p-0 border-b w-4 text-center text-red-500 cursor-pointer no-print font-bold" onclick="removeItem(${idx})">×</td>
+                    </tr>`;
+            });
+
+            const fmtTotal = total.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+            document.getElementById('outValorTotal').innerText = fmtTotal;
+            document.getElementById('outTotalFooter').innerText = fmtTotal;
+            document.getElementById('cronTotalFinal').innerText = fmtTotal;
+            document.getElementById('outValorExtenso').innerText = extenso(total);
+            renderCronogramaComplexo();
+        }
+
+        function renderCronogramaComplexo() {
+            for(let i=1; i<=7; i++) document.getElementById(`thDia${i}`).innerText = document.getElementById(`cronDia${i}`).value;
+            const tbody = document.getElementById('tabelaCronogramaComplexo');
+            tbody.innerHTML = '';
+            
+            itensSelecionados.forEach((item, idx) => {
+                const totalItem = item.qtd * item.preco;
+                const valFmt = totalItem.toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="border-l border-r border-black text-center font-bold bg-gray-50">1.${idx+1}</td>
+                        <td class="border-r border-black text-left pl-1 text-[8px] leading-tight">${item.nome.substring(0, 40)}...</td>
+                        <td class="border border-black" contenteditable="true"></td>
+                        <td class="border border-black" contenteditable="true"></td>
+                        <td class="border border-black" contenteditable="true"></td>
+                        <td class="border border-black" contenteditable="true"></td>
+                        <td class="border border-black" contenteditable="true"></td>
+                        <td class="border border-black" contenteditable="true"></td>
+                        <td class="border border-black" contenteditable="true"></td>
+                        <td class="border border-black font-bold bg-gray-200 text-right pr-1">${valFmt}</td>
+                    </tr>
+                    <tr class="h-3">
+                        <td class="border-l border-r border-b border-black"></td>
+                        <td class="border-r border-b border-black"></td>
+                        <td class="border border-black cron-green" contenteditable="true"></td>
+                        <td class="border border-black cron-green" contenteditable="true"></td>
+                        <td class="border border-black cron-green" contenteditable="true"></td>
+                        <td class="border border-black cron-green" contenteditable="true"></td>
+                        <td class="border border-black cron-green" contenteditable="true"></td>
+                        <td class="border border-black cron-green" contenteditable="true"></td>
+                        <td class="border border-black cron-green" contenteditable="true"></td>
+                        <td class="border border-black bg-gray-200 text-center text-[7px]">100%</td>
+                    </tr>`;
+            });
+        }
+
+        function aplicarZoom(val) {
+            document.querySelectorAll('.a4-wrapper').forEach(w => w.style.transform = `scale(${val})`);
+            document.getElementById('zoomLabel').innerText = Math.round(val * 100) + '%';
+        }
+
+        function extenso(v) {
+            if (v === 0) return "zero reais";
+            return `${Math.floor(v)} reais (valor aproximado)`;
+        }
+    </script>
+</body>
+</html>
